@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>세계 뉴스 — 시스템 구동 흐름</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #060d1a; font-family: 'Noto Sans KR', 'Malgun Gothic', sans-serif; color: #e2e8f0; min-height: 100vh; padding: 32px 16px; }
+
+.page-title { text-align: center; margin-bottom: 8px; }
+.page-title h1 { font-size: 22px; font-weight: 800; color: #f8fafc; letter-spacing: -0.5px; }
+.page-title p  { font-size: 13px; color: #64748b; margin-top: 6px; }
+
+/* 탭 */
+.tabs { display: flex; justify-content: center; gap: 8px; margin: 24px 0 32px; flex-wrap: wrap; }
+.tab-btn { padding: 8px 20px; border-radius: 20px; border: 1px solid #334155; background: transparent; color: #64748b; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .2s; }
+.tab-btn.active { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.tab-btn:hover:not(.active) { border-color: #475569; color: #94a3b8; }
+
+.panel { display: none; }
+.panel.active { display: block; }
+
+/* ── 전체 구조 다이어그램 ── */
+.diagram { max-width: 860px; margin: 0 auto; position: relative; }
+
+/* 레이어 공통 */
+.layer { margin-bottom: 0; position: relative; }
+.layer-label { font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #475569; text-align: center; margin-bottom: 10px; }
+
+/* 노드 그리드 */
+.nodes { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+.node { border-radius: 12px; padding: 12px 16px; text-align: center; min-width: 110px; position: relative; }
+.node-icon { font-size: 22px; margin-bottom: 4px; }
+.node-name { font-size: 12px; font-weight: 700; line-height: 1.3; }
+.node-sub  { font-size: 10px; color: #94a3b8; margin-top: 2px; }
+
+/* 레이어별 색상 */
+.layer-src  .node { background: #1c1208; border: 1px solid #78350f; }
+.layer-src  .node-name { color: #fcd34d; }
+.layer-crawler .node { background: #130f1f; border: 1px solid #4c1d95; }
+.layer-crawler .node-name { color: #c4b5fd; }
+.layer-db   .node { background: #0a1f0f; border: 1px solid #14532d; }
+.layer-db   .node-name { color: #86efac; }
+.layer-api  .node { background: #0c1730; border: 1px solid #1e40af; }
+.layer-api  .node-name { color: #93c5fd; }
+.layer-fe   .node { background: #0c1e1e; border: 1px solid #0f766e; }
+.layer-fe   .node-name { color: #5eead4; }
+
+/* 연결 화살표 공통 */
+.connector { display: flex; flex-direction: column; align-items: center; gap: 0; margin: 4px 0; }
+.conn-label { font-size: 10px; color: #475569; margin: 2px 0; }
+.conn-line  { width: 2px; height: 28px; position: relative; overflow: visible; }
+.conn-arrow { font-size: 16px; color: #334155; line-height: 1; }
+
+/* 흐르는 점 (dot) */
+.conn-line::after {
+  content: '';
+  position: absolute;
+  left: 50%; transform: translateX(-50%);
+  width: 6px; height: 6px; border-radius: 50%;
+  top: -6px;
+  animation: flow-down 1.4s linear infinite;
+}
+.conn-line.c-orange::after { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
+.conn-line.c-purple::after { background: #a78bfa; box-shadow: 0 0 6px #a78bfa; }
+.conn-line.c-green::after  { background: #4ade80; box-shadow: 0 0 6px #4ade80; }
+.conn-line.c-blue::after   { background: #60a5fa; box-shadow: 0 0 6px #60a5fa; }
+.conn-line.c-teal::after   { background: #2dd4bf; box-shadow: 0 0 6px #2dd4bf; }
+.conn-line.c-orange { background: linear-gradient(to bottom, #78350f, #f59e0b44); }
+.conn-line.c-purple { background: linear-gradient(to bottom, #4c1d95, #a78bfa44); }
+.conn-line.c-green  { background: linear-gradient(to bottom, #14532d, #4ade8044); }
+.conn-line.c-blue   { background: linear-gradient(to bottom, #1e40af, #60a5fa44); }
+.conn-line.c-teal   { background: linear-gradient(to bottom, #0f766e, #2dd4bf44); }
+
+@keyframes flow-down {
+  0%   { top: -6px; opacity: 0; }
+  10%  { opacity: 1; }
+  90%  { opacity: 1; }
+  100% { top: calc(100% + 6px); opacity: 0; }
+}
+
+/* 스케줄러 사이드 */
+.scheduler-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: #1a0a2e; border: 1px solid #7c3aed; border-radius: 8px;
+  padding: 6px 12px; font-size: 11px; color: #c4b5fd; margin-bottom: 6px;
+}
+.scheduler-badge .dot { width: 7px; height: 7px; border-radius: 50%; background: #7c3aed; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(.8)} }
+
+/* fallback 노트 */
+.fallback-note {
+  text-align: center; font-size: 11px; color: #475569;
+  border: 1px dashed #334155; border-radius: 8px; padding: 6px 14px;
+  display: inline-block; margin-top: 4px;
+}
+
+/* 범례 */
+.legend { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 28px; }
+.legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #64748b; }
+.legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+/* ── 크롤링 흐름 스텝 ── */
+.steps { max-width: 680px; margin: 0 auto; }
+.step { display: flex; gap: 16px; margin-bottom: 6px; position: relative; }
+.step-num { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; flex-shrink: 0; margin-top: 2px; }
+.step-body { flex: 1; background: #0d1526; border: 1px solid #1e293b; border-radius: 12px; padding: 14px 16px; }
+.step-title { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+.step-desc  { font-size: 13px; color: #64748b; line-height: 1.6; }
+.step-code  { margin-top: 8px; background: #060d1a; border-radius: 6px; padding: 8px 12px; font-family: 'D2Coding', Consolas, monospace; font-size: 12px; color: #94a3b8; }
+.step-conn  { display: flex; justify-content: flex-start; padding-left: 47px; }
+.step-conn-line { width: 2px; height: 20px; position: relative; overflow: visible; margin: 0; }
+.step-conn-line::after {
+  content: ''; position: absolute; left: 50%; transform: translateX(-50%);
+  width: 6px; height: 6px; border-radius: 50%; top: -6px;
+  animation: flow-down 1s linear infinite;
+}
+
+/* ── 요청/응답 흐름 ── */
+.req-wrap { max-width: 760px; margin: 0 auto; }
+.req-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; margin-bottom: 8px; }
+.req-box { background: #0d1526; border: 1px solid #1e293b; border-radius: 10px; padding: 10px 14px; }
+.req-box-title { font-size: 12px; font-weight: 700; margin-bottom: 3px; }
+.req-box-sub { font-size: 11px; color: #64748b; }
+.req-arrow { text-align: center; }
+.req-arrow-line { display: flex; align-items: center; gap: 4px; }
+.req-arrow-label { font-size: 10px; color: #475569; white-space: nowrap; }
+.req-arrow-body { flex: 1; height: 2px; position: relative; overflow: visible; }
+.req-arrow-body::after {
+  content: ''; position: absolute;
+  top: 50%; transform: translateY(-50%);
+  width: 8px; height: 8px; border-radius: 50%;
+  left: -8px;
+  animation: flow-right 1.2s linear infinite;
+}
+.req-arrow-body.back::after { animation: flow-left 1.2s linear infinite; }
+.req-arrow-body.r-blue { background: #1e40af44; } .req-arrow-body.r-blue::after { background: #60a5fa; box-shadow: 0 0 6px #60a5fa; }
+.req-arrow-body.r-green { background: #14532d44; } .req-arrow-body.r-green::after { background: #4ade80; box-shadow: 0 0 6px #4ade80; }
+.req-arrow-body.r-teal { background: #0f766e44; } .req-arrow-body.r-teal::after { background: #2dd4bf; box-shadow: 0 0 6px #2dd4bf; }
+.req-arrow-body.r-purple { background: #4c1d9544; } .req-arrow-body.r-purple::after { background: #a78bfa; box-shadow: 0 0 6px #a78bfa; }
+
+@keyframes flow-right { 0%{left:-8px;opacity:0} 10%{opacity:1} 90%{opacity:1} 100%{left:calc(100% + 8px);opacity:0} }
+@keyframes flow-left  { 0%{left:calc(100% + 8px);opacity:0} 10%{opacity:1} 90%{opacity:1} 100%{left:-8px;opacity:0} }
+
+.req-section-label { font-size: 11px; font-weight: 700; color: #475569; letter-spacing: 0.8px; text-transform: uppercase; margin: 20px 0 10px; border-left: 3px solid #334155; padding-left: 10px; }
+.req-note { background: #0a1520; border: 1px solid #1e293b; border-radius: 8px; padding: 10px 14px; font-size: 12px; color: #64748b; margin-top: 8px; line-height: 1.7; }
+.hi { color: #60a5fa; font-weight: 600; }
+
+</style>
+</head>
+<body>
+
+<div class="page-title">
+  <h1>🌐 세계 뉴스 — 시스템 구동 흐름</h1>
+  <p>Spring Boot + React 풀스택 뉴스 애그리게이터의 데이터 흐름 시각화</p>
+</div>
+
+<!-- 탭 -->
+<div class="tabs">
+  <button class="tab-btn active" onclick="showTab('overview')">🗺 전체 구조</button>
+  <button class="tab-btn" onclick="showTab('crawl')">🕷️ 크롤링 흐름</button>
+  <button class="tab-btn" onclick="showTab('request')">📡 요청/응답 흐름</button>
+</div>
+
+
+<!-- ════════════ 탭 1: 전체 구조 ════════════ -->
+<div id="tab-overview" class="panel active">
+<div class="diagram">
+
+  <!-- 스케줄러 -->
+  <div style="text-align:center; margin-bottom:10px;">
+    <div class="scheduler-badge">
+      <span class="dot"></span>
+      @Scheduled · 1시간 간격 자동 실행 — CrawlerScheduler
+    </div>
+  </div>
+
+  <!-- ① 외부 뉴스 소스 -->
+  <div class="layer layer-src">
+    <div class="layer-label">① 외부 뉴스 소스</div>
+    <div class="nodes">
+      <div class="node"><div class="node-icon">📰</div><div class="node-name">연합뉴스</div><div class="node-sub">국내</div></div>
+      <div class="node"><div class="node-icon">🗞️</div><div class="node-name">네이버 뉴스</div><div class="node-sub">국내</div></div>
+      <div class="node"><div class="node-icon">🌍</div><div class="node-name">BBC</div><div class="node-sub">해외</div></div>
+      <div class="node"><div class="node-icon">📡</div><div class="node-name">Reuters</div><div class="node-sub">해외</div></div>
+    </div>
+  </div>
+
+  <div class="connector">
+    <div class="conn-label">Jsoup HTML 파싱</div>
+    <div class="conn-line c-orange"></div>
+    <div class="conn-arrow">▼</div>
+  </div>
+
+  <!-- ② 크롤러 -->
+  <div class="layer layer-crawler">
+    <div class="layer-label">② 크롤러 (Jsoup)</div>
+    <div class="nodes">
+      <div class="node"><div class="node-icon">🕷️</div><div class="node-name">DomesticCrawler</div><div class="node-sub">국내 담당</div></div>
+      <div class="node" style="background:#1a1030;border-color:#6d28d9;"><div class="node-icon">⚙️</div><div class="node-name">CrawlerManager</div><div class="node-sub">통합 관리</div></div>
+      <div class="node"><div class="node-icon">🌐</div><div class="node-name">InternationalCrawler</div><div class="node-sub">해외 담당</div></div>
+    </div>
+  </div>
+
+  <div class="connector">
+    <div class="conn-label">URL 중복 체크 후 저장 (existsByUrl)</div>
+    <div class="conn-line c-purple"></div>
+    <div class="conn-arrow">▼</div>
+  </div>
+
+  <!-- ③ DB + Mock Fallback -->
+  <div class="layer layer-db">
+    <div class="layer-label">③ 데이터 저장</div>
+    <div class="nodes">
+      <div class="node" style="min-width:160px;">
+        <div class="node-icon">🗄️</div>
+        <div class="node-name">H2 Database</div>
+        <div class="node-sub">JPA / Hibernate<br>카테고리·지역·날짜 인덱스</div>
+      </div>
+      <div class="node" style="background:#1a1208;border-color:#92400e;border-style:dashed;min-width:130px;">
+        <div class="node-icon">🧩</div>
+        <div class="node-name" style="color:#fbbf24;">MockDataProvider</div>
+        <div class="node-sub">크롤링 실패 시 fallback</div>
+      </div>
+    </div>
+    <div style="text-align:center;margin-top:6px;"><span class="fallback-note">크롤링 실패 → Mock 자동 전환</span></div>
+  </div>
+
+  <div class="connector">
+    <div class="conn-label">JPA 쿼리 (카테고리 · 지역 · 키워드 복합 필터)</div>
+    <div class="conn-line c-green"></div>
+    <div class="conn-arrow">▼</div>
+  </div>
+
+  <!-- ④ Spring Boot API -->
+  <div class="layer layer-api">
+    <div class="layer-label">④ Spring Boot REST API</div>
+    <div class="nodes">
+      <div class="node"><div class="node-icon">🎛️</div><div class="node-name">NewsController</div><div class="node-sub">/api/news</div></div>
+      <div class="node"><div class="node-icon">⚙️</div><div class="node-name">NewsService</div><div class="node-sub">비즈니스 로직</div></div>
+      <div class="node"><div class="node-icon">✨</div><div class="node-name">SummaryService</div><div class="node-sub">요약 + 캐싱</div></div>
+      <div class="node"><div class="node-icon">📦</div><div class="node-name">NewsRepository</div><div class="node-sub">JPA Repository</div></div>
+    </div>
+  </div>
+
+  <div class="connector">
+    <div class="conn-label">JSON 응답 (페이지네이션 · 정렬)</div>
+    <div class="conn-line c-blue"></div>
+    <div class="conn-arrow">▼</div>
+  </div>
+
+  <!-- ⑤ React Frontend -->
+  <div class="layer layer-fe">
+    <div class="layer-label">⑤ React SPA (Vite)</div>
+    <div class="nodes">
+      <div class="node"><div class="node-icon">🏠</div><div class="node-name">HomePage</div><div class="node-sub">뉴스 그리드</div></div>
+      <div class="node"><div class="node-icon">📄</div><div class="node-name">DetailPage</div><div class="node-sub">상세 · 요약</div></div>
+      <div class="node"><div class="node-icon">🔖</div><div class="node-name">BookmarkPage</div><div class="node-sub">로컬스토리지</div></div>
+      <div class="node"><div class="node-icon">🌙</div><div class="node-name">다크모드</div><div class="node-sub">CSS 변수</div></div>
+    </div>
+  </div>
+
+  <!-- 범례 -->
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#f59e0b;"></div> 외부 소스</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#a78bfa;"></div> 크롤러</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#4ade80;"></div> DB 저장</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#60a5fa;"></div> REST API</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#2dd4bf;"></div> React 화면</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#fbbf24;border:1px dashed #92400e;"></div> Mock Fallback</div>
+  </div>
+
+</div>
+</div>
+
+
+<!-- ════════════ 탭 2: 크롤링 흐름 ════════════ -->
+<div id="tab-crawl" class="panel">
+<div class="steps">
+
+  <div class="step">
+    <div class="step-num" style="background:#78350f;color:#fcd34d;">1</div>
+    <div class="step-body">
+      <div class="step-title" style="color:#fcd34d;">⏰ 스케줄러 트리거</div>
+      <div class="step-desc">서버 시작 후 <strong>1시간 간격</strong>으로 CrawlerScheduler가 자동 실행됩니다. 서버 최초 실행 시에도 즉시 1회 수집합니다.</div>
+      <div class="step-code">@Scheduled(fixedDelay = 3_600_000)<br>public void schedule() { newsService.collectAndSave(); }</div>
+    </div>
+  </div>
+  <div class="step-conn"><div class="step-conn-line c-orange" style="background:linear-gradient(to bottom,#78350f,#f59e0b44);"></div></div>
+
+  <div class="step">
+    <div class="step-num" style="background:#4c1d95;color:#c4b5fd;">2</div>
+    <div class="step-body">
+      <div class="step-title" style="color:#c4b5fd;">🕷️ 크롤러 실행</div>
+      <div class="step-desc">CrawlerManager가 <strong>DomesticCrawler</strong>(연합뉴스·네이버뉴스)와 <strong>InternationalCrawler</strong>(BBC·Reuters)를 호출합니다. Jsoup으로 HTML을 파싱해 제목·본문·이미지·출처·발행일을 추출합니다.</div>
+      <div class="step-code">List&lt;News&gt; collected = crawlerManager.collectAll();<br><span style="color:#475569;">// DomesticCrawler + InternationalCrawler 병합</span></div>
+    </div>
+  </div>
+  <div class="step-conn"><div class="step-conn-line c-purple" style="background:linear-gradient(to bottom,#4c1d95,#a78bfa44);"></div></div>
+
+  <div class="step">
+    <div class="step-num" style="background:#14532d;color:#86efac;">3</div>
+    <div class="step-body">
+      <div class="step-title" style="color:#86efac;">🔍 중복 체크 &amp; DB 저장</div>
+      <div class="step-desc">수집된 기사마다 <strong>URL 기준 중복 여부</strong>를 확인합니다. 이미 저장된 URL은 건너뛰고, 신규 기사만 H2 DB에 저장합니다.</div>
+      <div class="step-code">if (!newsRepository.existsByUrl(news.getUrl())) {<br>&nbsp;&nbsp;newsRepository.save(news); saved++;<br>}<br>log.info("{}건 신규 저장 (총 {}건)", saved, collected.size());</div>
+    </div>
+  </div>
+  <div class="step-conn"><div class="step-conn-line c-orange" style="background:linear-gradient(to bottom,#92400e,#fbbf2444);"></div></div>
+
+  <div class="step">
+    <div class="step-num" style="background:#7c2d12;color:#fbbf24;">!</div>
+    <div class="step-body">
+      <div class="step-title" style="color:#fbbf24;">🧩 크롤링 실패 시 — Mock Fallback</div>
+      <div class="step-desc">네트워크 오류나 사이트 구조 변경으로 크롤링이 실패하면, <strong>MockDataProvider</strong>가 자동으로 더미 뉴스 데이터를 제공합니다. 화면은 항상 비어있지 않습니다.</div>
+      <div class="step-code"><span style="color:#475569;">// 수집 결과가 없으면 Mock 자동 전환</span><br>if (collected.isEmpty()) return mockDataProvider.get();</div>
+    </div>
+  </div>
+
+  <div style="margin-top:24px;background:#0d1526;border:1px solid #1e293b;border-radius:12px;padding:16px 20px;">
+    <div style="font-size:12px;font-weight:700;color:#60a5fa;margin-bottom:10px;">📊 크롤링 대상 요약</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px;">
+      <div style="background:#1c1208;border:1px solid #78350f;border-radius:8px;padding:10px;">
+        <div style="font-weight:700;color:#fcd34d;margin-bottom:6px;">국내 🇰🇷</div>
+        <div style="color:#94a3b8;">📰 연합뉴스</div>
+        <div style="color:#94a3b8;">🗞️ 네이버 뉴스</div>
+      </div>
+      <div style="background:#0c1730;border:1px solid #1e40af;border-radius:8px;padding:10px;">
+        <div style="font-weight:700;color:#93c5fd;margin-bottom:6px;">해외 🌍</div>
+        <div style="color:#94a3b8;">📡 BBC</div>
+        <div style="color:#94a3b8;">📻 Reuters</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+
+<!-- ════════════ 탭 3: 요청/응답 흐름 ════════════ -->
+<div id="tab-request" class="panel">
+<div class="req-wrap">
+
+  <div class="req-section-label">사용자가 홈 화면을 열었을 때</div>
+
+  <div class="req-row">
+    <div class="req-box" style="border-color:#0f766e;">
+      <div class="req-box-title" style="color:#2dd4bf;">👤 사용자</div>
+      <div class="req-box-sub">브라우저에서<br>localhost:5173 접속</div>
+    </div>
+    <div class="req-arrow">
+      <div class="req-arrow-line">
+        <div class="req-arrow-body r-teal" style="height:2px;width:60px;"></div>
+        <span style="font-size:12px;color:#2dd4bf;">→</span>
+      </div>
+      <div class="req-arrow-label">React 렌더링</div>
+    </div>
+    <div class="req-box" style="border-color:#0f766e;">
+      <div class="req-box-title" style="color:#2dd4bf;">⚛️ React SPA</div>
+      <div class="req-box-sub">HomePage 마운트<br>useEffect 실행</div>
+    </div>
+  </div>
+
+  <div class="req-row">
+    <div class="req-box" style="border-color:#0f766e;">
+      <div class="req-box-title" style="color:#2dd4bf;">⚛️ React SPA</div>
+      <div class="req-box-sub">Axios로 API 요청<br>Skeleton UI 표시</div>
+    </div>
+    <div class="req-arrow">
+      <div class="req-arrow-line">
+        <div class="req-arrow-body r-blue" style="height:2px;width:60px;"></div>
+        <span style="font-size:12px;color:#60a5fa;">→</span>
+      </div>
+      <div class="req-arrow-label">GET /api/news?page=0&size=20</div>
+    </div>
+    <div class="req-box" style="border-color:#1e40af;">
+      <div class="req-box-title" style="color:#93c5fd;">🎛️ NewsController</div>
+      <div class="req-box-sub">파라미터 수신<br>Pageable 생성</div>
+    </div>
+  </div>
+
+  <div class="req-row">
+    <div class="req-box" style="border-color:#1e40af;">
+      <div class="req-box-title" style="color:#93c5fd;">🎛️ NewsController</div>
+      <div class="req-box-sub">NewsService 호출</div>
+    </div>
+    <div class="req-arrow">
+      <div class="req-arrow-line">
+        <div class="req-arrow-body r-blue" style="height:2px;width:60px;"></div>
+        <span style="font-size:12px;color:#60a5fa;">→</span>
+      </div>
+      <div class="req-arrow-label">search(category, region, keyword)</div>
+    </div>
+    <div class="req-box" style="border-color:#1e40af;">
+      <div class="req-box-title" style="color:#93c5fd;">⚙️ NewsService</div>
+      <div class="req-box-sub">파라미터 파싱<br>Repository 호출</div>
+    </div>
+  </div>
+
+  <div class="req-row">
+    <div class="req-box" style="border-color:#1e40af;">
+      <div class="req-box-title" style="color:#93c5fd;">⚙️ NewsService</div>
+      <div class="req-box-sub">Repository 쿼리</div>
+    </div>
+    <div class="req-arrow">
+      <div class="req-arrow-line">
+        <div class="req-arrow-body r-green" style="height:2px;width:60px;"></div>
+        <span style="font-size:12px;color:#4ade80;">→</span>
+      </div>
+      <div class="req-arrow-label">JPQL 복합 필터 쿼리</div>
+    </div>
+    <div class="req-box" style="border-color:#14532d;">
+      <div class="req-box-title" style="color:#86efac;">🗄️ H2 Database</div>
+      <div class="req-box-sub">인덱스로 빠른 조회<br>Page&lt;News&gt; 반환</div>
+    </div>
+  </div>
+
+  <div class="req-row">
+    <div class="req-box" style="border-color:#0f766e;">
+      <div class="req-box-title" style="color:#2dd4bf;">⚛️ React SPA</div>
+      <div class="req-box-sub">뉴스 카드 렌더링<br>Skeleton → 실제 카드</div>
+    </div>
+    <div class="req-arrow">
+      <div class="req-arrow-line">
+        <span style="font-size:12px;color:#60a5fa;">←</span>
+        <div class="req-arrow-body r-blue back" style="height:2px;width:60px;"></div>
+      </div>
+      <div class="req-arrow-label">JSON (Page&lt;NewsDto&gt;)</div>
+    </div>
+    <div class="req-box" style="border-color:#1e40af;">
+      <div class="req-box-title" style="color:#93c5fd;">🎛️ NewsController</div>
+      <div class="req-box-sub">NewsDto 변환<br>200 OK 응답</div>
+    </div>
+  </div>
+
+  <div class="req-section-label" style="margin-top:28px;">카테고리 탭 클릭 / 키워드 검색 시</div>
+
+  <div class="req-note">
+    사용자가 <span class="hi">IT</span> 탭을 클릭하면 → NewsContext의 <span class="hi">applyFilters({ category: 'IT' })</span> 호출 →
+    useEffect가 filters 변경을 감지 → <span class="hi">GET /api/news?category=IT&page=0</span> 재요청 →
+    기존 목록 초기화 후 새 결과 렌더링. 키워드 검색도 동일하게 <span class="hi">?keyword=검색어</span>로 처리됩니다.
+  </div>
+
+  <div class="req-section-label" style="margin-top:20px;">상세 페이지 진입 시 (기사 요약)</div>
+
+  <div class="req-note">
+    뉴스 카드 클릭 → <span class="hi">GET /api/news/{id}</span> (조회수 +1) + <span class="hi">GET /api/news/{id}/summary</span> 동시 요청 →
+    SummaryService가 본문에서 핵심 문장 3개 추출 → <span class="hi">ConcurrentHashMap 캐싱</span>으로 같은 기사 재요청 시 즉시 반환.
+  </div>
+
+  <div class="req-section-label" style="margin-top:20px;">무한 스크롤</div>
+
+  <div class="req-note">
+    페이지 하단 sentinel div가 뷰포트에 진입하면 → <span class="hi">IntersectionObserver</span> 콜백 실행 →
+    <span class="hi">GET /api/news?page=N</span> 추가 요청 → 기존 목록에 append. 마지막 페이지 도달 시 자동 중단.
+  </div>
+
+</div>
+</div>
+
+<script>
+function showTab(name) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.target.classList.add('active');
+}
+</script>
+</body>
+</html>

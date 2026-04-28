@@ -1,0 +1,55 @@
+spring:
+  application:
+    name: news-backend
+
+  datasource:
+    url: jdbc:h2:mem:newsdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  mvc:
+    cors:
+      allowed-origins: "http://localhost:5173"
+      allowed-methods: "GET,POST,PUT,DELETE,OPTIONS"
+      allowed-headers: "*"
+
+server:
+  port: 8080
+
+crawler:
+  schedule:
+    cron: "0 0 * * * *"   # 매 1시간마다 실행
+  sources:
+    domestic:
+      - name: 연합뉴스
+        url: https://www.yna.co.kr/rss/news.xml
+        type: RSS
+      - name: 네이버뉴스
+        url: https://news.naver.com
+        type: HTML
+    international:
+      - name: BBC
+        url: http://feeds.bbci.co.uk/news/rss.xml
+        type: RSS
+      - name: Reuters
+        url: https://feeds.reuters.com/reuters/topNews
+        type: RSS
+
+logging:
+  level:
+    com.news: INFO
+    org.hibernate.SQL: WARN

@@ -1,0 +1,44 @@
+<h2>뉴스 데이터를 어디에 저장할까요?</h2>
+<p class="subtitle">크롤링한 뉴스 기사를 어떤 방식으로 저장할지 선택해주세요</p>
+
+<div class="options">
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>MySQL / PostgreSQL (RDB)</h3>
+      <p>관계형 DB에 저장. 카테고리별 조회, 정렬, 필터링이 쉽고 안정적입니다.</p>
+      <ul style="margin-top:8px; padding-left:16px; color: var(--text-secondary); font-size:0.9em;">
+        <li>JPA/Hibernate 연동 자연스러움</li>
+        <li>뉴스 목록·상세·카테고리 쿼리 편리</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="option" data-choice="b" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>H2 (인메모리 DB)</h3>
+      <p>별도 설치 없이 바로 시작 가능. 개발/테스트용으로 적합하고 나중에 MySQL로 마이그레이션 가능.</p>
+      <ul style="margin-top:8px; padding-left:16px; color: var(--text-secondary); font-size:0.9em;">
+        <li>로컬 개발 시 빠른 셋업</li>
+        <li>서버 재시작 시 데이터 초기화됨</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="option" data-choice="c" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>MongoDB (NoSQL)</h3>
+      <p>뉴스 기사를 JSON 문서 형태로 저장. 스키마 유연성이 높아 다양한 언론사 구조에 대응 용이.</p>
+      <ul style="margin-top:8px; padding-left:16px; color: var(--text-secondary); font-size:0.9em;">
+        <li>비정형 데이터 저장에 유리</li>
+        <li>Spring Data MongoDB 지원</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<p style="margin-top: 24px; color: var(--text-secondary); font-size: 0.85em;">
+  💡 선택 후 터미널에 알려주세요
+</p>

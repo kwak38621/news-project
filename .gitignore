@@ -1,0 +1,20 @@
+# Backend - Java/Spring Boot
+backend/.gradle/
+backend/build/
+backend/out/
+*.class
+*.jar
+*.war
+
+# Frontend - Node
+frontend/node_modules/
+frontend/dist/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Env
+.env
+.env.local

@@ -1,0 +1,81 @@
+<h2>시스템 아키텍처</h2>
+<p class="subtitle">전체 구조를 확인해주세요</p>
+
+<div class="mockup">
+  <div class="mockup-header">전체 아키텍처 다이어그램</div>
+  <div class="mockup-body" style="padding: 24px; font-family: monospace;">
+
+    <div style="display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap;">
+
+      <!-- Frontend -->
+      <div style="flex:1; min-width:180px; border: 2px solid var(--accent); border-radius: 10px; padding: 16px; background: var(--surface);">
+        <div style="font-weight:bold; color: var(--accent); margin-bottom:12px; font-size:1em;">⚛️ React (SPA)</div>
+        <div style="font-size:0.85em; color: var(--text-secondary); line-height:1.7;">
+          • 카테고리 탭 UI<br>
+          • 뉴스 카드 목록<br>
+          • 국내 / 해외 필터<br>
+          • 무한 스크롤 or 페이징<br><br>
+          <span style="background: var(--surface-alt); padding: 2px 6px; border-radius: 4px; font-size:0.9em;">빌드 → Spring static/</span>
+        </div>
+      </div>
+
+      <!-- Arrow -->
+      <div style="display:flex; align-items:center; font-size:1.5em; color: var(--text-secondary); padding-top: 30px;">⟷</div>
+
+      <!-- Backend -->
+      <div style="flex:1; min-width:200px; border: 2px solid #4ade80; border-radius: 10px; padding: 16px; background: var(--surface);">
+        <div style="font-weight:bold; color: #4ade80; margin-bottom:12px;">🌿 Spring Boot API</div>
+        <div style="font-size:0.85em; color: var(--text-secondary); line-height:1.7;">
+          • REST API 제공<br>
+          &nbsp;&nbsp;<code>GET /api/news</code><br>
+          &nbsp;&nbsp;<code>GET /api/news/{id}</code><br>
+          • 크롤러 스케줄러<br>
+          &nbsp;&nbsp;(30분 ~ 1시간 간격)<br>
+          • JPA / H2 연동
+        </div>
+      </div>
+
+      <!-- Arrow -->
+      <div style="display:flex; align-items:center; font-size:1.5em; color: var(--text-secondary); padding-top: 30px;">⟷</div>
+
+      <!-- DB -->
+      <div style="flex:1; min-width:160px; border: 2px solid #f59e0b; border-radius: 10px; padding: 16px; background: var(--surface);">
+        <div style="font-weight:bold; color: #f59e0b; margin-bottom:12px;">🗄️ H2 DB</div>
+        <div style="font-size:0.85em; color: var(--text-secondary); line-height:1.7;">
+          • news 테이블<br>
+          • 제목, 내용, URL<br>
+          • 카테고리, 지역<br>
+          • 발행일, 출처<br><br>
+          <span style="background: var(--surface-alt); padding: 2px 6px; border-radius: 4px; font-size:0.9em;">나중에 MySQL 교체 가능</span>
+        </div>
+      </div>
+
+      <!-- Arrow -->
+      <div style="display:flex; align-items:center; font-size:1.5em; color: var(--text-secondary); padding-top: 30px;">←</div>
+
+      <!-- Crawler -->
+      <div style="flex:1; min-width:160px; border: 2px solid #a78bfa; border-radius: 10px; padding: 16px; background: var(--surface);">
+        <div style="font-weight:bold; color: #a78bfa; margin-bottom:12px;">🕷️ 크롤러</div>
+        <div style="font-size:0.85em; color: var(--text-secondary); line-height:1.7;">
+          <b>국내</b><br>
+          • 연합뉴스<br>
+          • 네이버 뉴스<br>
+          <br>
+          <b>해외</b><br>
+          • BBC<br>
+          • Reuters<br>
+          <br>
+          <span style="background: var(--surface-alt); padding: 2px 6px; border-radius: 4px; font-size:0.9em;">Jsoup 사용</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top: 20px; padding: 12px; background: var(--surface-alt); border-radius: 8px; font-size: 0.85em; color: var(--text-secondary);">
+      ⏰ 크롤러는 <b>@Scheduled</b>로 주기적(1시간)으로 자동 실행되며, 서버 시작 시 초기 수집도 진행합니다.
+    </div>
+  </div>
+</div>
+
+<p style="margin-top: 20px; color: var(--text-secondary); font-size: 0.9em;">
+  이 구조 괜찮으신가요? 터미널에서 피드백 주시면 다음 섹션(프로젝트 디렉토리 구조)으로 넘어갑니다.
+</p>
